@@ -1,0 +1,241 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <div class="title">
+  <h1>Russell the Love Muscle Weather App</h1>
+  <p>Spokane Weather — Today & Tomorrow</p>
+</div>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Spokane 2-Day Weather</title>
+  <style>
+    body {
+      margin: 0;
+      font-family: Arial, sans-serif;
+      background: #dbe7f3;
+      color: #1e293b;
+      min-height: 100vh;
+      padding: 20px;
+      box-sizing: border-box;
+    }
+
+    .wrap {
+      max-width: 500px;
+      margin: 0 auto;
+    }
+
+    .title {
+      text-align: center;
+      margin-bottom: 18px;
+    }
+
+    .title h1 {
+      margin: 0;
+      font-size: 2rem;
+    }
+
+    .title p {
+      margin: 8px 0 0;
+      color: #475569;
+    }
+
+    .forecast-card {
+      background: white;
+      border-radius: 18px;
+      padding: 20px;
+      box-shadow: 0 8px 20px rgba(0,0,0,0.10);
+      margin-bottom: 16px;
+    }
+
+    .forecast-card h2 {
+      margin: 0 0 10px;
+      font-size: 1.4rem;
+    }
+
+    .condition {
+      font-size: 1.1rem;
+      margin-bottom: 14px;
+      color: #334155;
+    }
+
+    .detail {
+      background: #f8fafc;
+      border-radius: 12px;
+      padding: 12px 14px;
+    }
+
+    .detail p {
+      margin: 8px 0;
+      font-size: 1rem;
+    }
+
+    .status {
+      text-align: center;
+      color: #475569;
+      margin-top: 16px;
+    }
+
+    .error {
+      color: #b91c1c;
+      text-align: center;
+      font-weight: bold;
+      margin-top: 16px;
+    }
+
+    button {
+      display: block;
+      margin: 16px auto 0;
+      padding: 10px 16px;
+      border: none;
+      border-radius: 10px;
+      background: #1e3a8a;
+      color: white;
+      font-size: 1rem;
+      cursor: pointer;
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="title">
+      <h1>Spokane Weather</h1>
+      <p>Today and Tomorrow Forecast</p>
+    </div>
+
+    <div id="app">
+      <p class="status">Loading forecast...</p>
+    </div>
+  </div>
+
+  <script>
+    const app = document.getElementById("app");
+
+    function weatherCodeToText(code) {
+      const map = {
+        0: "Clear sky",
+        1: "Mostly clear",
+        2: "Partly cloudy",
+        3: "Overcast",
+        45: "Fog",
+        48: "Fog",
+        51: "Light drizzle",
+        53: "Drizzle",
+        55: "Heavy drizzle",
+        56: "Freezing drizzle",
+        57: "Heavy freezing drizzle",
+        61: "Light rain",
+        63: "Rain",
+        65: "Heavy rain",
+        66: "Freezing rain",
+        67: "Heavy freezing rain",
+        71: "Light snow",
+        73: "Snow",
+        75: "Heavy snow",
+        77: "Snow grains",
+        80: "Rain showers",
+        81: "Rain showers",
+        82: "Heavy rain showers",
+        85: "Snow showers",
+        86: "Heavy snow showers",
+        95: "Thunderstorm",
+        96: "Thunderstorm with hail",
+        99: "Severe thunderstorm with hail"
+      };
+      return map[code] || "Unknown";
+    }
+
+    function formatDateLabel(index, isoDate) {
+      if (index === 0) return "Today";
+      if (index === 1) return "Tomorrow";
+
+      const d = new Date(isoDate + "T12:00:00");
+      return d.toLocaleDateString("en-US", { weekday: "long" });
+    }
+
+    function renderForecast(data) {
+      const daily = data.daily;
+      let html = "";
+
+      for (let i = 0; i < 2; i++) {
+        const label = formatDateLabel(i, daily.time[i]);
+        const condition = weatherCodeToText(daily.weather_code[i]);
+        const high = Math.round(daily.temperature_2m_max[i]);
+        const low = Math.round(daily.temperature_2m_min[i]);
+        const wind = Math.round(daily.wind_speed_10m_max[i]);
+        const precip = daily.precipitation_probability_max[i];
+
+        html += `
+          <div class="forecast-card">
+            <h2>${label}</h2>
+            <div class="condition">${condition}</div>
+            <div class="detail">
+              <p><strong>High:</strong> ${high}°F</p>
+              <p><strong>Low:</strong> ${low}°F</p>
+              <p><strong>Wind:</strong> ${wind} mph</p>
+              <p><strong>Precipitation:</strong> ${precip}%</p>
+            </div>
+          </div>
+        `;
+      }
+
+      html += `<p class="status">Forecast loaded</p>`;
+      app.innerHTML = html;
+    }
+
+    function renderError(message) {
+      app.innerHTML = `
+        <p class="error">${message}</p>
+        <button onclick="loadForecast()">Try Again</button>
+      `;
+    }
+
+    async function fetchWithTimeout(url, timeout = 7000) {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), timeout);
+
+      try {
+        const response = await fetch(url, { signal: controller.signal });
+        clearTimeout(timer);
+        return response;
+      } catch (error) {
+        clearTimeout(timer);
+        throw error;
+      }
+    }
+
+    async function loadForecast() {
+      app.innerHTML = `<p class="status">Loading forecast...</p>`;
+
+      try {
+        const url = "https://api.open-meteo.com/v1/forecast?latitude=47.6588&longitude=-117.4260&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,wind_speed_10m_max&temperature_unit=fahrenheit&wind_speed_unit=mph&timezone=America%2FLos_Angeles&forecast_days=2";
+
+        const response = await fetchWithTimeout(url, 7000);
+
+        if (!response.ok) {
+          throw new Error("Weather server returned " + response.status);
+        }
+
+        const data = await response.json();
+
+        if (!data.daily || !data.daily.time || data.daily.time.length < 2) {
+          throw new Error("Forecast data was incomplete.");
+        }
+
+        renderForecast(data);
+      } catch (error) {
+        console.error(error);
+
+        if (location.protocol === "content:" || location.protocol === "file:") {
+          renderError("Your Android file preview may be blocking the weather request. Try opening it with a local server app or a code editor preview.");
+        } else if (error.name === "AbortError") {
+          renderError("The forecast request timed out.");
+        } else {
+          renderError("Could not load forecast.");
+        }
+      }
+    }
+
+    loadForecast();
+  </script>
+</body>
+</html>
